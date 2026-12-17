@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KMCE Assist — Test: Login &amp; JNTUH Results</title>
-<script src="https://js.hcaptcha.com/1/api.js" async defer></script>
+<script src="https://js.hcaptcha.com/1/api.js?render=explicit" async defer></script>
 <style>
   *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"Segoe UI",Roboto,sans-serif}
   body{background:#F5F6F8;color:#0F172A;min-height:100vh;padding:20px 14px 40px}
@@ -20,7 +20,7 @@
   label:first-child{margin-top:0}
   input{width:100%;padding:13px 14px;border:1px solid #E3E7EE;border-radius:10px;font-size:15px;outline:none;background:#F8FAFC}
   input:focus{border-color:#D96C1E;background:#fff;box-shadow:0 0 0 3px rgba(217,108,30,.15)}
-  .h-captcha{margin:18px 0 4px;min-height:78px}
+  .captcha-box{margin:18px 0 4px;min-height:78px}
   .go{width:100%;padding:14px;background:#D96C1E;color:#fff;border:0;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;margin-top:14px}
   .go:disabled{background:#CBD5E1;cursor:not-allowed}
   .note{font-size:12px;color:#64748B;margin-top:12px;line-height:1.5}
@@ -62,7 +62,7 @@
     <input id="username" placeholder="e.g. 23P81A0000" autocomplete="username" autocapitalize="characters">
     <label for="password">TeleUniv password</label>
     <input id="password" type="password" placeholder="Your password" autocomplete="current-password">
-    <div class="h-captcha" id="captcha"></div>
+    <div class="captcha-box" id="captcha"></div>
     <button class="go" id="loginBtn" disabled>Login &amp; fetch profile</button>
     <div class="status" id="loginStatus"></div>
     <p class="note">Solve the captcha, then login. Success shows your name, branch and attendance from TeleUniv. The access token is never displayed or stored.</p>
@@ -96,9 +96,7 @@ function show(which){
 $("tabLogin").onclick = () => show("login");
 $("tabResults").onclick = () => show("results");
 if (location.hash === "#results") show("results");
-if (!location.origin.includes("vercel")) {
-  setStatus($("loginStatus"), "load", "Note: login works on the same-origin page — open <a href='https://vercel-seven-blush-65.vercel.app/test'>vercel-seven-blush-65.vercel.app/test</a> for login. Results work here.");
-}
+
 
 function setStatus(el, cls, html){ el.className = "status " + cls; el.innerHTML = html; }
 
@@ -110,7 +108,7 @@ function renderCaptcha(){
     sitekey: "898273e0-27c2-47fa-bf84-7bb23b6432d4",
     callback: tok => { captchaToken = tok; $("loginBtn").disabled = false; },
     "expired-callback": () => { captchaToken = null; $("loginBtn").disabled = true; },
-    "error-callback": () => setStatus($("loginStatus"), "err", "Captcha error — reload the page and try again.")
+    "error-callback": err => setStatus($("loginStatus"), "err", "Captcha error (" + esc(err) + ") — reload the page and try again.")
   });
 }
 renderCaptcha();
@@ -126,7 +124,7 @@ $("loginBtn").onclick = async () => {
   try {
     const resp = await fetch(PROXY + "/auth/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "text/plain;charset=UTF-8" }, /* simple request: avoids CORS preflight; proxy force-parses JSON */
       body: JSON.stringify({ username, password, token: captchaToken, application: "netra" })
     });
     const ms = Math.round(performance.now() - t0);
