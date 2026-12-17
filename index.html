@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KMCE Assist — Test: Login &amp; JNTUH Results</title>
+<script src="https://js.hcaptcha.com/1/api.js" async defer></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{background:#F5F6F8;color:#0F172A;min-height:100vh;padding:20px 14px 40px}
+  .wrap{max-width:640px;margin:0 auto}
+  header{background:#131E33;color:#fff;border-radius:16px;padding:22px;margin-bottom:14px}
+  header h1{font-size:21px;letter-spacing:.2px}
+  header p{font-size:13px;color:#B9C4D6;margin-top:5px;line-height:1.5}
+  .tabs{display:flex;gap:8px;margin-bottom:14px}
+  .tabs button{flex:1;padding:12px;border:1px solid #E3E7EE;background:#fff;border-radius:10px;font-size:14px;font-weight:700;color:#475569;cursor:pointer}
+  .tabs button.on{background:#0F172A;color:#fff;border-color:#0F172A}
+  .card{background:#fff;border:1px solid #E3E7EE;border-radius:16px;padding:22px}
+  label{font-size:12px;font-weight:700;color:#475569;display:block;margin:14px 0 6px;letter-spacing:.4px;text-transform:uppercase}
+  label:first-child{margin-top:0}
+  input{width:100%;padding:13px 14px;border:1px solid #E3E7EE;border-radius:10px;font-size:15px;outline:none;background:#F8FAFC}
+  input:focus{border-color:#D96C1E;background:#fff;box-shadow:0 0 0 3px rgba(217,108,30,.15)}
+  .h-captcha{margin:18px 0 4px;min-height:78px}
+  .go{width:100%;padding:14px;background:#D96C1E;color:#fff;border:0;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;margin-top:14px}
+  .go:disabled{background:#CBD5E1;cursor:not-allowed}
+  .note{font-size:12px;color:#64748B;margin-top:12px;line-height:1.5}
+  .status{margin-top:16px;padding:13px 14px;border-radius:10px;font-size:13.5px;display:none;line-height:1.55;word-break:break-word}
+  .status.ok{display:block;background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0}
+  .status.err{display:block;background:#FFF1F2;color:#9F1239;border:1px solid #FECDD3}
+  .status.load{display:block;background:#FFF7ED;color:#9A3412;border:1px solid #FED7AA}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .stat{border:1px solid #E3E7EE;border-radius:12px;padding:14px}
+  .stat b{font-size:22px;display:block}
+  .stat span{font-size:11px;color:#64748B;text-transform:uppercase;letter-spacing:.5px;font-weight:700}
+  details{border:1px solid #E3E7EE;border-radius:12px;margin-top:10px;overflow:hidden}
+  summary{padding:13px 14px;font-weight:700;font-size:14px;cursor:pointer;background:#F8FAFC}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{padding:8px 10px;border-top:1px solid #EEF1F5;text-align:left;vertical-align:top}
+  th{color:#64748B;font-size:11px;text-transform:uppercase;letter-spacing:.4px}
+  td.n,th.n{text-align:right;white-space:nowrap}
+  .fail{color:#BE123C;font-weight:700}
+  .hidden{display:none}
+  footer{font-size:11.5px;color:#94A3B8;text-align:center;margin-top:16px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>KMCE Assist — Test Page</h1>
+    <p>TeleUniv login + JNTUH results through the Vercel proxy.<br>
+    Password is sent only to the proxy for this one login — never stored, never saved in the browser.</p>
+  </header>
+
+  <div class="tabs">
+    <button id="tabLogin" class="on" type="button">TeleUniv Login</button>
+    <button id="tabResults" type="button">JNTUH Results</button>
+  </div>
+
+  <!-- LOGIN -->
+  <section class="card" id="paneLogin">
+    <label for="username">Roll number</label>
+    <input id="username" placeholder="e.g. 23P81A0000" autocomplete="username" autocapitalize="characters">
+    <label for="password">TeleUniv password</label>
+    <input id="password" type="password" placeholder="Your password" autocomplete="current-password">
+    <div class="h-captcha" id="captcha"></div>
+    <button class="go" id="loginBtn" disabled>Login &amp; fetch profile</button>
+    <div class="status" id="loginStatus"></div>
+    <p class="note">Solve the captcha, then login. Success shows your name, branch and attendance from TeleUniv. The access token is never displayed or stored.</p>
+  </section>
+
+  <!-- RESULTS -->
+  <section class="card hidden" id="paneResults">
+    <label for="roll">Hall ticket number</label>
+    <input id="roll" placeholder="e.g. 23P81A0000" autocapitalize="characters">
+    <button class="go" id="resultsBtn">Fetch JNTUH results</button>
+    <div class="status" id="resultsStatus"></div>
+    <div id="resultsOut"></div>
+    <p class="note">Results come from the proxy's JNTUH source. CGPA is calculated here as total grade points ÷ total credits.</p>
+  </section>
+
+  <footer>Proxy: vercel-seven-blush-65.vercel.app · Test only — not the student app</footer>
+</div>
+
+<script>
+const PROXY = location.origin.includes("vercel") ? location.origin : "https://vercel-seven-blush-65.vercel.app";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "—").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* tabs */
+function show(which){
+  $("paneLogin").classList.toggle("hidden", which !== "login");
+  $("paneResults").classList.toggle("hidden", which !== "results");
+  $("tabLogin").classList.toggle("on", which === "login");
+  $("tabResults").classList.toggle("on", which === "results");
+}
+$("tabLogin").onclick = () => show("login");
+$("tabResults").onclick = () => show("results");
+if (location.hash === "#results") show("results");
+if (!location.origin.includes("vercel")) {
+  setStatus($("loginStatus"), "load", "Note: login works on the same-origin page — open <a href='https://vercel-seven-blush-65.vercel.app/test'>vercel-seven-blush-65.vercel.app/test</a> for login. Results work here.");
+}
+
+function setStatus(el, cls, html){ el.className = "status " + cls; el.innerHTML = html; }
+
+/* ---- login ---- */
+let captchaToken = null, captchaId = null;
+function renderCaptcha(){
+  if (!window.hcaptcha) { setTimeout(renderCaptcha, 300); return; }
+  captchaId = hcaptcha.render("captcha", {
+    sitekey: "898273e0-27c2-47fa-bf84-7bb23b6432d4",
+    callback: tok => { captchaToken = tok; $("loginBtn").disabled = false; },
+    "expired-callback": () => { captchaToken = null; $("loginBtn").disabled = true; },
+    "error-callback": () => setStatus($("loginStatus"), "err", "Captcha error — reload the page and try again.")
+  });
+}
+renderCaptcha();
+
+$("loginBtn").onclick = async () => {
+  const username = $("username").value.trim();
+  const password = $("password").value;
+  if (!username || !password) { setStatus($("loginStatus"), "err", "Enter roll number and password."); return; }
+  if (!captchaToken) { setStatus($("loginStatus"), "err", "Solve the captcha first."); return; }
+  $("loginBtn").disabled = true;
+  setStatus($("loginStatus"), "load", "Logging in through proxy… (login → profile → attendance, can take ~10s)");
+  const t0 = performance.now();
+  try {
+    const resp = await fetch(PROXY + "/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password, token: captchaToken, application: "netra" })
+    });
+    const ms = Math.round(performance.now() - t0);
+    const body = await resp.json().catch(() => ({}));
+    if (!resp.ok || !body.teleuniv || !body.teleuniv.access_token) {
+      setStatus($("loginStatus"), "err", "<b>Login failed</b> (" + resp.status + ", " + ms + "ms). " +
+        esc(body.error || body.message || "Check roll number, password and captcha, then retry."));
+      return;
+    }
+    const p = body.parsed || {};
+    setStatus($("loginStatus"), "ok",
+      "<b>✅ Login success</b> (" + ms + "ms)<br><br>" +
+      "Name: <b>" + esc(p.name) + "</b><br>" +
+      "Roll: " + esc(p.htno) + " · Branch: " + esc(p.branch) + "<br>" +
+      "Year " + esc(p.year) + " · Sem " + esc(p.semester) + " · Section " + esc(p.section) + "<br>" +
+      "Overall attendance: <b>" + esc(p.overall_attendance) + "%</b><br>" +
+      "<span style='opacity:.7'>Token received (" + String(body.teleuniv.access_token).length + " chars) — not shown, not stored.</span>");
+  } catch (e) {
+    setStatus($("loginStatus"), "err", "Network error: " + esc(e.message));
+  } finally {
+    $("password").value = "";               /* never keep the password around */
+    captchaToken = null;
+    if (window.hcaptcha && captchaId !== null) hcaptcha.reset(captchaId);
+    $("loginBtn").disabled = true;
+  }
+};
+
+/* ---- results ---- */
+$("resultsBtn").onclick = async () => {
+  const roll = $("roll").value.trim().toUpperCase();
+  if (!roll) { setStatus($("resultsStatus"), "err", "Enter hall ticket number."); return; }
+  $("resultsBtn").disabled = true;
+  $("resultsOut").innerHTML = "";
+  setStatus($("resultsStatus"), "load", "Fetching results for " + esc(roll) + "…");
+  const t0 = performance.now();
+  try {
+    const resp = await fetch(PROXY + "/jntuh/results?rollNumber=" + encodeURIComponent(roll));
+    const ms = Math.round(performance.now() - t0);
+    const body = await resp.json().catch(() => ({}));
+    const r = body.results, d = body.details || {};
+    if (!resp.ok || !r || !Array.isArray(r.semesters)) {
+      setStatus($("resultsStatus"), "err", "<b>No results</b> (" + resp.status + ", " + ms + "ms). " +
+        esc(body.message || body.detail || "Check the hall ticket number — new results can take time to appear."));
+      return;
+    }
+    const cgpa = r.credits ? (r.grades / r.credits) : 0;
+    setStatus($("resultsStatus"), "ok",
+      "<b>✅ Results loaded</b> (" + ms + "ms)<br><b>" + esc(d.name) + "</b> · " + esc(d.rollNumber) +
+      "<br>" + esc(d.branch));
+    let html = '<div class="grid">' +
+      '<div class="stat"><b>' + cgpa.toFixed(2) + '</b><span>CGPA (calculated)</span></div>' +
+      '<div class="stat"><b>' + esc(r.credits) + '</b><span>Total credits</span></div>' +
+      '<div class="stat"><b>' + esc(r.backlogs) + '</b><span>Backlogs</span></div>' +
+      '<div class="stat"><b>' + r.semesters.length + '</b><span>Semesters</span></div></div>';
+    for (const s of r.semesters) {
+      html += "<details" + (s === r.semesters[r.semesters.length - 1] ? " open" : "") + "><summary>Semester " +
+        esc(s.semester) + " — SGPA " + esc(s.semesterSGPA) +
+        (Number(s.backlogs) ? ' · <span class="fail">' + esc(s.backlogs) + " backlog(s)</span>" : "") +
+        "</summary><table><tr><th>Subject</th><th class='n'>Int</th><th class='n'>Ext</th><th class='n'>Total</th><th class='n'>Grade</th><th class='n'>Cr</th></tr>";
+      for (const sub of (s.subjects || [])) {
+        const bad = sub.grades === "F" || sub.grades === "Ab";
+        html += "<tr><td>" + esc(sub.subjectName) + "<br><span style='color:#94A3B8'>" + esc(sub.subjectCode) + "</span></td>" +
+          "<td class='n'>" + esc(sub.internalMarks) + "</td><td class='n'>" + esc(sub.externalMarks) + "</td>" +
+          "<td class='n'>" + esc(sub.totalMarks) + "</td><td class='n" + (bad ? " fail" : "") + "'>" + esc(sub.grades) + "</td>" +
+          "<td class='n'>" + esc(sub.credits) + "</td></tr>";
+      }
+      html += "</table></details>";
+    }
+    $("resultsOut").innerHTML = html;
+  } catch (e) {
+    setStatus($("resultsStatus"), "err", "Network error: " + esc(e.message));
+  } finally {
+    $("resultsBtn").disabled = false;
+  }
+};
+$("roll").addEventListener("keydown", e => { if (e.key === "Enter") $("resultsBtn").click(); });
+</script>
+</body>
+</html>
